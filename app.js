@@ -312,25 +312,44 @@ function renderWeeklyChart(runs) {
     return km;
   });
 
-  const W = 560, H = 130, PAD = 10;
-  const max = Math.max(...kmByWeek, 30); // scale always includes the 30k reference line
+  // PAD_X: horizontal breathing room so the first/last dots don't hug the
+  // box edges. Vertical stays edge-to-edge (0 km on the bottom line, max at
+  // the top), matching the monthly bars' vertical extent.
+  const W = 560, H = 160, PAD_X = 20; // viewBox; the wrap is 170px tall (styles.css)
+  const max = Math.max(...kmByWeek, 40); // scale always includes all 10–40k ref lines
   const pts = kmByWeek.map((km, i) => {
-    const x = weeks.length === 1 ? W / 2 : PAD + (i / (weeks.length - 1)) * (W - 2 * PAD);
-    const y = H - PAD - (km / max) * (H - 2 * PAD);
+    const x = weeks.length === 1 ? W / 2 : PAD_X + (i / (weeks.length - 1)) * (W - 2 * PAD_X);
+    const y = H - (km / max) * H;
     return [x, y];
   });
   const line = pts.map((p, i) => `${i === 0 ? "M" : "L"}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(" ");
-  const area = `${line} L${pts[pts.length - 1][0].toFixed(1)},${H - PAD} L${pts[0][0].toFixed(1)},${H - PAD} Z`;
+  const area = `${line} L${pts[pts.length - 1][0].toFixed(1)},${H} L${pts[0][0].toFixed(1)},${H} Z`;
+
+  // Week-over-week % change, computed before the dots so the dot tooltips
+  // can carry it too.
+  const deltas = kmByWeek.map((km, i) => {
+    if (i === 0 || i === kmByWeek.length - 1 || kmByWeek[i - 1] <= 0) return null;
+    const pct = Math.round(((km - kmByWeek[i - 1]) / kmByWeek[i - 1]) * 100);
+    return { i, pct, up: pct >= 0 };
+  });
+  const deltaText = i => {
+    const d = deltas[i];
+    if (!d) return "";
+    return ` · ${d.up ? "▲" : "▼"}${d.pct > 0 ? "+" : ""}${d.pct}% vs last wk`;
+  };
 
   const dots = pts.map((p, i) => {
     const mon = weeks[i];
     const sun = new Date(mon.getTime() + 6 * 86400000);
-    const label = `${fmtDate(mon)} – ${fmtDate(sun)} · ${fmtKm(kmByWeek[i])} km`;
+    const label = `${fmtDate(mon)} – ${fmtDate(sun)} · ${fmtKm(kmByWeek[i])} km${deltaText(i)}`;
     return `<circle class="week-dot" cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="3.5"><title>${escapeHtml(label)}</title></circle>`;
   }).join("");
 
-  const refY = v => (10 + (v / max) * (H - 2 * PAD)) / H * 100; // % from bottom of the wrap
-  const refHtml = [15, 30].map(v =>
+  const refY = v => (v / max) * 100; // % from bottom of the wrap (no vertical padding)
+  // 0/10/20/30/40k gridlines; each only appears once the scale reaches it.
+  // Labels always sit above their line (top labels have room — the card
+  // title is left-aligned, labels are right-aligned).
+  const refHtml = [0, 10, 20, 30, 40].map(v =>
     v <= max
       ? `<div class="chart-refline" style="bottom:${refY(v)}%"><span>${v}k</span></div>`
       : ""
@@ -350,6 +369,41 @@ function renderWeeklyChart(runs) {
       ${dots}
     </svg>${refHtml}</div>`;
 
+  // Week-over-week % change badge at each dot: green (up/flat) sits over the
+  // dot, red (down) under it — the colour and the direction agree, so a rise
+  // reads "up" and a drop reads "down". Row steps when neighbours overlap.
+  // Skipped for the first week (no baseline), after a 0-km week (% from zero
+  // is undefined) and for the current week (still in progress). The full
+  // number also lives in each dot's tooltip, and the badge shrinks to
+  // arrows-only on phones where the dots get too close for readable text
+  // (tap a dot to see its exact %).
+  const badgePct = d => `${d.up && d.pct !== 0 ? "+" : ""}${d.pct}%`;
+  const badgeArrow = d => d.pct === 0 ? "•" : d.up ? "▲" : "▼";
+  const deltaBadges = [];
+  let last = null; // most recently placed badge { x, y, above, gap }
+  for (const d of deltas) {
+    if (!d) continue;
+    const [x, y] = pts[d.i];
+    let above = d.pct >= 0; // green over, red under
+    if (above && y - 7 - 9 <= 0) above = false;  // no headroom above — fallback below
+    if (!above && y + 7 + 9 >= H) above = true;  // no headroom below — fallback above
+    // De-collide against the previous badge: same side + close x/y would
+    // overlap, so step onto the next row (7/20/33px) while it still fits.
+    // Row step 13px > the 11.2px badge height (styles.css .week-delta).
+    let gap = 7;
+    if (last && last.above === above && Math.abs(last.x - x) < 35 && Math.abs(last.y - y) < 16) {
+      const candidate = last.gap + 13;
+      if (above ? y - candidate - 9 > 0 : y + candidate + 9 < H) gap = candidate;
+    }
+    deltaBadges.push(
+      `<span class="week-delta ${d.pct === 0 ? "flat" : d.up ? "up" : "down"}" data-pct="${badgePct(d)}" style="left:${(x / W) * 100}%;top:${(y / H) * 100}%;transform:translate(-50%, ${above ? `calc(-100% - ${gap}px)` : gap + "px"})"><span class="wd-arrow">${badgeArrow(d)}</span><span class="wd-pct">${badgePct(d)}</span></span>`
+    );
+    last = { x, y, above, gap };
+  }
+  if (deltaBadges.length) {
+    weeklyEl.querySelector(".line-chart-wrap").insertAdjacentHTML("beforeend", deltaBadges.join(""));
+  }
+
   // touch: tap anywhere on the chart to see the nearest week's stats (no hover)
   weeklyEl.addEventListener("click", e => {
     e.stopPropagation();
@@ -360,7 +414,7 @@ function renderWeeklyChart(runs) {
     pts.forEach((p, i) => { const d = Math.abs(p[0] - svgX); if (d < best) { best = d; idx = i; } });
     const mon = weeks[idx];
     const sun = new Date(mon.getTime() + 6 * 86400000);
-    showTouchTip(r, `${fmtDate(mon)} – ${fmtDate(sun)} · ${fmtKm(kmByWeek[idx])} km`);
+    showTouchTip(r, `${fmtDate(mon)} – ${fmtDate(sun)} · ${fmtKm(kmByWeek[idx])} km${deltaText(idx)}`);
   });
 
   let bestIdx = 0;
@@ -376,10 +430,17 @@ function renderWeeklyChart(runs) {
 /* ---------------- Rendering: personal records ---------------- */
 
 const PR_CLASSES = [
-  { label: "5K", min: 4.9, max: 5.6 },
-  { label: "10K", min: 9.9, max: 11.0 },
-  { label: "3K", min: 2.9, max: 3.5 },
   { label: "15K", min: 14.8, max: 15.8 },
+];
+
+// Official season records — verified finish times / splits, not whole-run
+// average paces — so they are pinned (time, pace, run and the exact Strava
+// activity) instead of recomputed from the sheet. Pinned labels are skipped
+// in the computed pass below; edit these rows to update a record.
+const PR_PINS = [
+  { label: "10K", time: "1:09:23", pace: "6:56 /km", name: "Sekhon IAF - 10k | First official race", date: "4 Oct 2026",  id: "20441510258" },
+  { label: "5K",  time: "31:36",  pace: "6:19 /km", name: "W7D3: Tempo run", date: "28 Nov 2026", id: "21151711795" },
+  { label: "1K",  time: "5:36",   pace: "5:36 /km", name: "W9D1: Long + Tempo", date: "7 Dec 2026", id: "21258471887" },
 ];
 const PR_SEEN_KEY = `rt2026.prSeen`;
 
@@ -391,6 +452,22 @@ function renderPRs(runs) {
 
   let newPRs = 0;
   grid.innerHTML = "";
+  // Pinned official records first (10K, 5K, 1K) — no NEW-PR tracking, since
+  // their displayed time is a verified finish/split, not an average pace.
+  for (const pin of PR_PINS) {
+    grid.insertAdjacentHTML("beforeend",
+      `<div class="pr-card" data-pr="${pin.label}">
+        <div class="pr-dist">${pin.label} best</div>
+        <div class="pr-value">${pin.time} <span class="pr-pace">${pin.pace}</span></div>
+        <div class="pr-meta">
+          <span>${escapeHtml(pin.name)}</span>
+          <span>${pin.date}</span>
+        </div>
+        <div class="pr-meta" style="justify-content:flex-end">
+          <a class="strava-mini" href="https://www.strava.com/activities/${encodeURIComponent(pin.id)}" target="_blank" rel="noopener noreferrer">Strava ↗</a>
+        </div>
+      </div>`);
+  }
   for (const cls of PR_CLASSES) {
     const best = bestInClass(runs, cls.min, cls.max);
     if (!best) continue;

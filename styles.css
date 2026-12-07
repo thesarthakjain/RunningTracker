@@ -458,13 +458,13 @@ main section,
 
 /* ---------- Charts ---------- */
 
+/* Charts stack full-width (same width as the run-days card above) so the
+   bars/line have room; previously two side-by-side half-size columns. */
 .chart-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 1fr;
   gap: 0.75rem;
 }
-
-@media (max-width: 720px) { .chart-grid { grid-template-columns: 1fr; } }
 
 .chart-card {
   background: var(--surface);
@@ -483,7 +483,7 @@ main section,
   margin-bottom: 0.75rem;
 }
 
-.chart { display: flex; align-items: flex-end; gap: 4px; height: 140px; position: relative; }
+.chart { display: flex; align-items: flex-end; gap: 4px; height: 170px; position: relative; }
 
 /* tap tooltip for phones/tablets (charts have no hover) */
 .touch-tip {
@@ -572,7 +572,13 @@ main section,
 }
 
 /* weekly line chart */
-.line-chart-wrap { position: relative; height: 140px; }
+/* width: 100% — #weekly-chart is a flex row (.chart), and flex items don't
+   stretch along the main axis, so without this the wrap collapses to the
+   SVG's intrinsic width and leaves a gap at the right edge of the card.
+   flex-wrap on #weekly-chart keeps the "Most active week" line from stealing
+   space from the chart (it wraps to its own line below). */
+.line-chart-wrap { position: relative; height: 170px; width: 100%; }
+#weekly-chart { flex-wrap: wrap; }
 .line-chart-wrap svg { width: 100%; height: 100%; display: block; overflow: visible; }
 .week-line {
   fill: none;
@@ -590,6 +596,34 @@ main section,
   transition: r 0.1s ease;
 }
 .week-dot:hover { r: 5.5; }
+
+/* week-over-week % delta badges (weekly line chart) */
+.week-delta {
+  position: absolute;
+  font-size: 0.7rem;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 1;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55);
+}
+.week-delta .wd-arrow { margin-right: 1px; }
+.week-delta.up { color: #4ade80; }
+.week-delta.down { color: #f87171; }
+.week-delta.flat { color: var(--muted); }
+html[data-theme="light"] .week-delta { text-shadow: none; }
+html[data-theme="light"] .week-delta.up { color: #15803d; }
+html[data-theme="light"] .week-delta.down { color: #dc2626; }
+
+/* Phones: dots get too close for readable text — keep the colour-coded
+   arrows, hide the numbers (they're in the dot's tap tooltip instead). */
+@media (max-width: 720px) {
+  .week-delta { font-size: 0.5rem; }
+  .week-delta .wd-pct { display: none; }
+}
+
 .best-week { font-size: 0.78rem; color: var(--muted); margin-top: 0.6rem; }
 .best-week b { color: var(--orange); }
 
@@ -627,6 +661,9 @@ main section,
 }
 
 .pr-card .pr-meta { font-size: 0.74rem; color: var(--muted); display: flex; justify-content: space-between; gap: 0.5rem; }
+
+/* pace shown next to the time in record values */
+.pr-pace { font-size: 0.72rem; color: var(--muted); margin-left: 0.5rem; }
 
 .pr-badge {
   position: absolute;

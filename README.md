@@ -15,7 +15,7 @@ personal records — fully client-side, no server, no API keys, no Premium.
 | Milestone cards (first run, longest distance/time, fastest 5k/10k, first race) | `Activities` tab |
 | Streaks (current + best week streak, run days) | `Activities` tab |
 | Calendar heatmap (run days, orange = more km) | `Activities` tab |
-| Km-by-month & km-by-week charts, most active week | `Activities` tab |
+| Km-by-month & km-by-week charts, most active week (weekly chart shows week-over-week % change at each dot) | `Activities` tab |
 | Personal records (3k/5k/10k/15k best paces, NEW PR badge) | `Activities` tab (+ localStorage memory) |
 | Upcoming Targets | `Future Tracker` tab (Goal A / Goal B) |
 | Completed Milestones (notes, bibs, medals, Strava embeds, matched run stats) | `Past tracker` tab |

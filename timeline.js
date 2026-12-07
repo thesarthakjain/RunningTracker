@@ -330,7 +330,7 @@ sortBtn.addEventListener("click", async () => {
 
   isOldestFirst = !isOldestFirst;
   sectionsContainer.classList.toggle("oldest-first", isOldestFirst);
-  sortBtn.textContent = isOldestFirst ? "Sort: Newest to oldest" : "Sort: Oldest to newest";
+  sortBtn.textContent = isOldestFirst ? "Oldest first" : "Newest first";
 
   const pastDeltaY = pastStartTop - pastSection.getBoundingClientRect().top;
   const futureDeltaY = futureStartTop - futureSection.getBoundingClientRect().top;
